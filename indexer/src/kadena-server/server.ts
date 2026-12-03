@@ -43,6 +43,7 @@ import {
 } from 'graphql';
 
 import initCache from '../cache/init';
+import { getSocketAbortSignal } from '../utils/socket-abort-signal';
 import {
   directiveEstimator,
   fieldExtensionsEstimator,
@@ -366,8 +367,8 @@ export async function startGraphqlServer() {
    * real-time subscriptions. Key features include:
    *
    * 1. Context initialization for each subscription with:
-   *    - An AbortController to manage subscription lifecycle
-   *    - Event listener that automatically aborts when connection closes
+   *    - A per-connection AbortSignal that aborts when the socket closes
+   *    - A single 'close' listener per socket, shared by all of its subscriptions
    *    - Signal passing for clean termination of long-running operations
    *
    * 2. Resource cleanup handling:
@@ -382,15 +383,9 @@ export async function startGraphqlServer() {
     {
       schema,
       context: async ctx => {
-        const abortController = new AbortController();
-
-        ctx.extra.socket.addEventListener('close', () => {
-          abortController.abort(); // Only aborts this specific subscription
-        });
-
         return {
           ...context,
-          signal: abortController.signal, // Pass signal per subscription
+          signal: getSocketAbortSignal(ctx.extra.socket),
         };
       },
       onSubscribe: (_ctx, msg) => {
